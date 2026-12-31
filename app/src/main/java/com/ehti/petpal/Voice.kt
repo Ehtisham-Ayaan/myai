@@ -1,86 +1,21 @@
 package com.ehti.petpal
 
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
-/** The pet's ears and mouth, using the phone's own speech services. Main thread only. */
+/** The pet's ears and mouth. Main thread only. */
 class Voice(private val ctx: Context, private val pet: Pet) {
-    private val main = Handler(Looper.getMainLooper())
-
-    // ---- ears ----
     interface Ears { fun partial(s: String); fun loud(v: Float); fun heard(s: String); fun silence(); fun problem(s: String) }
-    private var ears: SpeechRecognizer? = null
-    private var earsOffline = false
-    private var round = 0
-    private var retries = 0
+    private val hearing: Hearing = PhoneHearing(ctx, pet)
+    fun listen(to: Ears) = hearing.listen(to)
+    fun deafen() = hearing.deafen()
 
-    fun listen(to: Ears) { retries = 0; open(to) }
-
-    private fun open(to: Ears) {
-        val mine = ++round
-        val offline = pet.offlineEars && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
-        if (!offline && !SpeechRecognizer.isRecognitionAvailable(ctx))
-            return to.problem("This phone has no speech recognition. Install Speech Recognition and Synthesis from Google, or type to me.")
-        if (ears == null || earsOffline != offline) {
-            ears?.destroy()
-            ears = if (offline) SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) else SpeechRecognizer.createSpeechRecognizer(ctx)
-            earsOffline = offline
-        }
-        var last = ""
-        fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-        ears!!.setRecognitionListener(object : RecognitionListener {
-            override fun onPartialResults(b: Bundle?) { if (mine == round) text(b).let { if (it.isNotEmpty()) { last = it; to.partial(it) } } }
-            override fun onResults(b: Bundle?) {
-                if (mine != round) return
-                round++
-                val t = text(b).ifEmpty { last }
-                if (t.isEmpty()) to.silence() else to.heard(t)
-            }
-            override fun onError(e: Int) {
-                if (mine != round) return
-                round++
-                when (e) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                        if (last.isNotEmpty()) to.heard(last) else to.silence()
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
-                        if (retries++ < 3) {
-                            ears?.destroy(); ears = null
-                            val now = round
-                            main.postDelayed({ if (now == round) open(to) }, 350)
-                        } else to.problem("My ears are stuck. Tap the orb to try again.")
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
-                        to.problem("I can't hear without internet. Connect, or turn on offline listening in settings.")
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        to.problem("Microphone access is off, for this app or for Google's speech service. Allow it in your phone's settings.")
-                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                        to.problem("I can't listen in this language yet. If offline listening is on, turn it off or download the language in your phone's speech settings.")
-                    else -> to.problem("I couldn't listen (error $e). Tap the orb to try again.")
-                }
-            }
-            override fun onReadyForSpeech(b: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(v: Float) { if (mine == round) to.loud((v / 10f).coerceIn(0f, 1f)) }
-            override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onEvent(t: Int, b: Bundle?) {}
-        })
-        ears!!.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, pet.language)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L))
-    }
-
-    fun deafen() { round++; ears?.cancel() }
+    private val main = Handler(Looper.getMainLooper())
 
     // ---- mouth ----
     private var ready = false
@@ -137,5 +72,5 @@ class Voice(private val ctx: Context, private val pet: Pet) {
         if (closed && queued <= 0 && waiting.isEmpty()) after?.let { after = null; it() }
     }
 
-    fun release() { deafen(); ears?.destroy(); ears = null; quiet(); tts.shutdown() }
+    fun release() { hearing.release(); quiet(); tts.shutdown() }
 }
