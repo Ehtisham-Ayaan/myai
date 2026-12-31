@@ -5,9 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.CheckBox
-import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.concurrent.thread
@@ -23,54 +20,50 @@ class ModelsPage(private val a: MainActivity, private val leave: () -> Unit) {
 
     private val mine = a.column()
     private val found = a.column()
-    private val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+    private val bar = a.bar().apply { visibility = View.VISIBLE }
     private val barText = a.text("", 14f, MainActivity.DIM)
     private val barBox = a.column()
-    private val wifi = CheckBox(a).apply { text = "Download on Wi-Fi only"; isChecked = true; setTextColor(-1); textSize = 15f; minHeight = a.dp(48) }
+    private val wifi = a.toggle("Download on Wi-Fi only. Models are big, so this saves your mobile data.", true)
     private val query = a.field("", "Name or Hugging Face link").apply {
         imeOptions = EditorInfo.IME_ACTION_SEARCH
         setOnEditorActionListener { _, _, _ -> search(); true }
     }
 
+    private val scroller = ScrollView(a)
     val view: View
 
     init {
-        val col = a.column().apply { setPadding(a.dp(24), a.dp(20), a.dp(24), a.dp(28)) }
-        col.addView(a.text("Its mind", 28f, serif = true))
-        col.addView(a.label("On this phone"), a.row(18)); col.addView(mine, a.row(4))
+        val col = a.column()
+        a.section(col, "On this phone").apply { setPadding(a.dp(8), a.dp(6), a.dp(8), a.dp(6)); addView(mine) }
+        barBox.background = a.card().background; barBox.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(16))
         barBox.addView(barText); barBox.addView(bar, a.row(6))
-        barBox.addView(a.outline("Cancel download") { app.model.cancel(); watch() }, a.row(8, a.dp(46)))
-        col.addView(barBox, a.row(14))
-        col.addView(a.label("Import from Hugging Face"), a.row(26)); col.addView(query, a.row(6))
-        col.addView(a.outline("Search") { search() }, a.row(10, a.dp(50)))
-        col.addView(wifi, a.row(8))
-        col.addView(found, a.row(4))
-        val page = a.column().apply { setBackgroundColor(0xF20B0922.toInt()); isClickable = true }
-        page.addView(ScrollView(a).apply { addView(col) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        page.addView(a.pill("Done") { leave() }, a.row(8, a.dp(56)).apply { marginStart = a.dp(24); marginEnd = a.dp(24); bottomMargin = a.dp(16) })
-        view = a.inset(page)
+        barBox.addView(a.outline("Cancel download") { app.model.cancel(); watch() }, a.row(10))
+        col.addView(barBox, a.row(12))
+        val hub = a.section(col, "Import from Hugging Face")
+        hub.addView(a.label("Model")); hub.addView(query, a.row(6))
+        hub.addView(a.outline("Search", R.drawable.ic_search) { search() }, a.row(12))
+        hub.addView(wifi, a.row(12))
+        found.background = a.card().background; found.setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(8))
+        col.addView(found, a.row(12))
+        view = a.page("Its mind", col, null, scroller) { leave() }
         showMine(); suggest(); watch()
     }
 
     fun close() { open = false; main.removeCallbacksAndMessages(null) }
 
-    private fun item(title: String, detail: String, tap: () -> Unit) = a.column().apply {
-        setPadding(0, a.dp(12), 0, a.dp(12)); minimumHeight = a.dp(56)
-        addView(a.text(title, 16f)); addView(a.text(detail, 13f, MainActivity.DIM))
-        setOnClickListener { tap() }
-    }
+    private fun line(v: TextView) = v.apply { setPadding(a.dp(8), a.dp(8), a.dp(8), a.dp(4)) }
 
     private fun showMine() {
         mine.removeAllViews()
         val now = app.model.current
         for (m in app.model.installed) {
             val using = m.id == now?.id
-            mine.addView(item(m.title, ModelStore.gb(m.size) + if (using) ", in use" else ". Tap to use or delete") {
-                if (!using) AlertDialog.Builder(a).setTitle(m.title)
+            mine.addView(a.item(m.title, ModelStore.gb(m.size) + if (using) "" else ". Tap to use or delete", if (using) 0 else R.drawable.ic_chevron, if (using) "In use" else "", if (using) null else { ->
+                AlertDialog.Builder(a).setTitle(m.title)
                     .setPositiveButton("Use this") { _, _ -> use(m) }
                     .setNeutralButton("Delete") { _, _ -> app.model.delete(m); showMine() }
                     .setNegativeButton("Cancel", null).show()
-            })
+            }))
         }
     }
 
@@ -78,10 +71,10 @@ class ModelsPage(private val a: MainActivity, private val leave: () -> Unit) {
 
     private fun suggest() {
         found.removeAllViews()
-        found.addView(a.label("Good to start with"), a.row(8))
+        found.addView(line(a.label("Good to start with")))
         if (Model.DEFAULT !in app.model.installed)
-            found.addView(item(Model.DEFAULT.title, "3.1 GB. The usual mind, quick and chatty") { download(Model.DEFAULT) })
-        for ((repo, name, why) in SUGGESTED) found.addView(item(name, why) { files(repo) })
+            found.addView(a.item(Model.DEFAULT.title, "3.1 GB. The usual mind, quick and chatty", R.drawable.ic_chevron) { download(Model.DEFAULT) })
+        for ((repo, name, why) in SUGGESTED) found.addView(a.item(name, why, R.drawable.ic_chevron) { files(repo) })
     }
 
     private fun search() {
@@ -90,31 +83,31 @@ class ModelsPage(private val a: MainActivity, private val leave: () -> Unit) {
         if (q.isEmpty()) return suggest()
         Hub.repoIn(q)?.let { return files(it) }
         ask("Searching Hugging Face", { Hub.search(q) }) { repos ->
-            if (repos.isEmpty()) found.addView(a.text("No models in the GGUF format match that. Try a shorter name.", 15f))
-            repos.forEach { r -> found.addView(item(r.id, "%,d downloads a month".format(r.downloads)) { files(r.id) }) }
+            if (repos.isEmpty()) found.addView(line(a.text("No models in the GGUF format match that. Try a shorter name.", 15f)))
+            repos.forEach { r -> found.addView(a.item(r.id, "%,d downloads a month".format(r.downloads), R.drawable.ic_chevron) { files(r.id) }) }
         }
     }
 
     private fun <T> ask(what: String, work: () -> T, show: (T) -> Unit) {
         val mine = ++lookup
-        found.removeAllViews(); found.addView(a.text(what, 15f, MainActivity.DIM), a.row(8))
+        found.removeAllViews(); found.addView(line(a.text(what, 15f, MainActivity.DIM)))
         thread {
             val r = runCatching(work)
             main.post {
                 if (!open || mine != lookup) return@post
                 found.removeAllViews()
-                r.onSuccess(show).onFailure { found.addView(a.text("Couldn't reach that on Hugging Face. Check the name and your internet, then try again.", 15f), a.row(8)) }
+                r.onSuccess(show).onFailure { found.addView(line(a.text("Couldn't reach that on Hugging Face. Check the name and your internet, then try again.", 15f))) }
             }
         }
     }
 
     private fun files(repo: String) = ask("Opening $repo", { Hub.files(repo) }) { files ->
-        found.addView(a.text(repo, 16f), a.row(8))
-        found.addView(a.text(if (files.isEmpty()) "This one has no single GGUF file the app can use." else
-            "Pick a version. Bigger is smarter but slower. Q4_K_M is a good middle.", 13f, MainActivity.DIM))
+        found.addView(line(a.text(repo, 16f)))
+        found.addView(line(a.text(if (files.isEmpty()) "This one has no single GGUF file the app can use." else
+            "Pick a version. Bigger is smarter but slower. Q4_K_M is a good middle.", 13f, MainActivity.DIM)))
         for (m in files) {
             val heavy = m.size > app.model.comfortable
-            found.addView(item(m.title, ModelStore.gb(m.size) + if (heavy) ", probably too big for this phone" else "") {
+            found.addView(a.item(m.title, ModelStore.gb(m.size) + if (heavy) ", probably too big for this phone" else "", R.drawable.ic_chevron) {
                 AlertDialog.Builder(a).setTitle("Download ${m.title}?")
                     .setMessage(ModelStore.gb(m.size) + (if (heavy) ". This is probably too big for your phone, and Android may close the app when it loads." else ".") +
                         " It comes from $repo on Hugging Face, which this app doesn't check.")
@@ -128,7 +121,7 @@ class ModelsPage(private val a: MainActivity, private val leave: () -> Unit) {
         if (app.model.started) return say("Another model is still downloading. Wait for it, or cancel it first.")
         app.model.start(m, wifi.isChecked)?.let { return say(it) }
         watch()
-        ((view as LinearLayout).getChildAt(0) as ScrollView).smoothScrollTo(0, 0)
+        scroller.smoothScrollTo(0, 0)
     }
 
     private fun say(s: String) { AlertDialog.Builder(a).setMessage(s).setPositiveButton("OK", null).show() }
