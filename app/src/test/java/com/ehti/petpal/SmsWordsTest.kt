@@ -19,6 +19,15 @@ class SmsWordsTest {
         assertEquals(SmsDraft(), read("Send a text"))
     }
 
+    /** TinyASR writes commas and full stops. */
+    @Test fun spokenRequestsHavePunctuation() {
+        assertEquals(SmsDraft(name = "Sarah", message = "I will be late."), read("Send a message to Sarah saying, I will be late."))
+        assertEquals(SmsDraft(name = "Ali", message = "good morning.", timed = true, at = at(32, 9)), read("Text Ali tomorrow at 9, saying good morning."))
+        assertEquals(SmsDraft(phone = "02025550100", message = "hello."), read("Text 02025550100, saying hello."))
+        assertEquals("Good night.", read("Text Ali, saying, “Good night.”")?.message)
+        assertEquals("don't forget the cake.", read("Schedule a text to Ahmed on Friday at 6:30 PM, saying don't forget the cake.")?.message)
+    }
+
     @Test fun timesInTheMessageStayInTheMessage() {
         assertEquals(SmsDraft(name = "Ali", message = "meet me at 5 pm tomorrow"), read("Text Ali saying meet me at 5 pm tomorrow"))
         assertEquals(SmsDraft(phone = "12345", message = "take your pills daily"), read("text 12345 saying take your pills daily"))

@@ -17,3 +17,13 @@ else()
   add_executable(pettest engine.cpp test.cpp)
   target_link_libraries(pettest PRIVATE llama llama-common)
 endif()
+
+# Speech to text: TinyASR (github.com/dkaraush/tinyasr), written in Rust. tinyasr/build.sh makes these files.
+if(ANDROID)
+  add_library(tinyasr SHARED IMPORTED)
+  set_target_properties(tinyasr PROPERTIES IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/tinyasr/${ANDROID_ABI}/libtinyasr.so")
+  add_library(orbears SHARED tinyasr.cpp)
+  target_include_directories(orbears PRIVATE tinyasr)
+  target_link_libraries(orbears PRIVATE tinyasr)
+  target_link_options(orbears PRIVATE "-Wl,-z,max-page-size=16384")
+endif()

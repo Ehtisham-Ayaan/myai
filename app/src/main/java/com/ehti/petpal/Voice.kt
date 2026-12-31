@@ -9,9 +9,8 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /** The pet's ears and mouth. Main thread only. */
-class Voice(private val ctx: Context, private val pet: Pet) {
+class Voice(private val ctx: Context, private val pet: Pet, private val hearing: Hearing) {
     interface Ears { fun partial(s: String); fun loud(v: Float); fun heard(s: String); fun silence(); fun problem(s: String) }
-    private val hearing: Hearing = PhoneHearing(ctx, pet)
     fun listen(to: Ears) = hearing.listen(to)
     fun deafen() = hearing.deafen()
 

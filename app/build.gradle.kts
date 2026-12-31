@@ -14,12 +14,12 @@ android {
         applicationId = "com.ehti.petpal"
         minSdk = 30
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         ndk { abiFilters += abi }
         externalNativeBuild {
             cmake {
-                targets += "petpal"
+                targets += listOf("petpal", "orbears")
                 arguments += listOf(
                     "-DLLAMA_DIR=" + (findProperty("llamaDir") ?: error("pass -PllamaDir=<llama.cpp checkout>")),
                     "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=ON",

@@ -76,7 +76,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.setDecorFitsSystemWindows(false)
-        voice = Voice(this, pet).apply { onProblem = { s -> Toast.makeText(this@MainActivity, s, Toast.LENGTH_LONG).show() } }
+        voice = Voice(this, pet, OrbHearing(this, pet, app.speech)).apply { onProblem = { s -> Toast.makeText(this@MainActivity, s, Toast.LENGTH_LONG).show() } }
         root = FrameLayout(this)
         root.addView(ImageView(this).apply { setImageResource(R.drawable.backdrop); scaleType = ImageView.ScaleType.CENTER_CROP }, fill())
         setContentView(root)
@@ -103,6 +103,7 @@ class MainActivity : Activity() {
         main.removeCallbacks(rest)
         if (home != null && resting) { resting = false; wakeUp { app.brain.wake(it) } }
         if (home == null && app.model.started) watchDownload()
+        if (home != null) wantSpeech()
     }
     override fun onStop() { visible = false; stopLive(); main.postDelayed(rest, 120_000); super.onStop() }
     override fun onDestroy() {
@@ -262,8 +263,12 @@ class MainActivity : Activity() {
         }
         col.addView(dock, row(4))
         home = inset(col).also { root.addView(it, fill()); arrive(it) }
+        wantSpeech()
         wakeUp { app.brain.wake(it) }
     }
+
+    /** Fetches the speech pack for the chosen language, on Wi-Fi. */
+    private fun wantSpeech() { if (pet.tinyEars) app.speech.want(SpeechPack.of(pet.language)) }
 
     /** Runs [load], which starts the model, and shows how it went. */
     private fun wakeUp(load: ((String?) -> Unit) -> Unit) {
@@ -513,12 +518,23 @@ class MainActivity : Activity() {
             pet.pitch = value(pitch, .6f, 2f); pet.rate = value(rate, .7f, 1.6f)
             voice.tune(); voice.begin { }; voice.speak("Hello! Do you like my voice?"); voice.close()
         }, row(12))
-        val offline = toggle("Offline listening. Your voice stays on the phone, but it may hear less accurately.", pet.offlineEars)
-        sound.addView(offline, row(16))
         sound.addView(item("Phone voice settings", "Install or change your phone's voices", R.drawable.ic_chevron) {
             runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
                 .onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }, wide(8))
+
+        val hearing = section(col, "Its hearing")
+        val ears = segments(listOf("TinyASR", "Phone's own"), if (pet.tinyEars) 0 else 1)
+        part(hearing, "What turns your speech into words", ears)
+        val pack = SpeechPart { Pet.LANGUAGES[(langs.checkedRadioButtonId - 1).coerceAtLeast(0)].first }
+        val offline = toggle("Offline listening. Your voice stays on the phone, but it may hear less accurately.", pet.offlineEars)
+        hearing.addView(pack.view, row(12)); hearing.addView(offline, row(12))
+        fun showEars() {
+            val tiny = ears.checkedRadioButtonId == 1
+            pack.view.visibility = if (tiny) View.VISIBLE else View.GONE; offline.visibility = if (tiny) View.GONE else View.VISIBLE
+        }
+        ears.setOnCheckedChangeListener { _, _ -> showEars() }; langs.setOnCheckedChangeListener { _, _ -> pack.show() }
+        showEars(); pack.show()
 
         if (Build.VERSION.SDK_INT >= 33) { // older Android can't type into other apps this way
             val typing = section(col, "Typing in other apps")
@@ -545,7 +561,8 @@ class MainActivity : Activity() {
             if (size != pet.context) { pet.context = size; mustReload = true }
             pet.language = Pet.LANGUAGES[(langs.checkedRadioButtonId - 1).coerceAtLeast(0)].first
             pet.pitch = value(pitch, .6f, 2f); pet.rate = value(rate, .7f, 1.6f)
-            pet.offlineEars = offline.isChecked
+            pet.offlineEars = offline.isChecked; pet.tinyEars = ears.checkedRadioButtonId == 1
+            wantSpeech()
             app.brain.notes = notes.text.toString()
         }
         home?.visibility = View.INVISIBLE
@@ -559,6 +576,37 @@ class MainActivity : Activity() {
         home?.visibility = View.VISIBLE
         title.text = pet.name
         if (mustReload) { mustReload = false; said.text = ""; offer(); wakeUp { app.brain.reload(it) } } else app.brain.refresh()
+    }
+
+    /** Says how the speech pack for a language is doing, for as long as it is on screen. */
+    private inner class SpeechPart(private val language: () -> String) {
+        private val words = text("", 14f, DIM)
+        private val bar = bar()
+        private val now = outline("Download now") { app.speech.want(SpeechPack.of(language()), anyNetwork = true); show() }
+        val view = column().apply { addView(words); addView(bar, row(8)); addView(now, row(12)) }
+        private val again = Runnable { if (view.isAttachedToWindow) show() }
+
+        fun show() {
+            view.removeCallbacks(again)
+            val pack = SpeechPack.of(language())
+            val s = app.speech.state(pack)
+            val meanwhile = "Until then your phone's own recognition listens, which may send your voice to Google."
+            val line = when (s.step) {
+                SpeechPacks.Step.READY -> "Ready. Your voice never leaves this phone, and it works without the internet."
+                SpeechPacks.Step.MISSING -> "Needs ${pack.megabytes} once for this language. It downloads on Wi-Fi after you save. $meanwhile"
+                SpeechPacks.Step.WAITING -> "Waiting for Wi-Fi to download ${pack.megabytes}. $meanwhile"
+                SpeechPacks.Step.DOWNLOADING -> "Downloading ${pack.megabytes}. $meanwhile"
+                SpeechPacks.Step.UNPACKING -> "Checking the download."
+                SpeechPacks.Step.FAILED -> "The download didn't work. Check your internet and free space (150 MB). $meanwhile"
+            }
+            if (words.text.toString() != line) words.text = line
+            bar.visibility = if (s.step == SpeechPacks.Step.DOWNLOADING || s.step == SpeechPacks.Step.UNPACKING) View.VISIBLE else View.GONE
+            bar.progress = s.percent
+            now.text = if (s.step == SpeechPacks.Step.FAILED) "Try again" else "Download now, also on mobile data"
+            now.contentDescription = now.text
+            now.visibility = if (s.step in listOf(SpeechPacks.Step.MISSING, SpeechPacks.Step.WAITING, SpeechPacks.Step.FAILED)) View.VISIBLE else View.GONE
+            view.postDelayed(again, 1000)
+        }
     }
 
     private val typingState get() = if (VoiceTyping.on) "On" else "Off"
