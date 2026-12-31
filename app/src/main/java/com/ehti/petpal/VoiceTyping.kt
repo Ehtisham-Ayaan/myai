@@ -108,7 +108,7 @@ class VoiceTypingService : AccessibilityService() {
     private var target: String? = null
 
     override fun onServiceConnected() {
-        hearing = PhoneHearing(this, Pet(app.prefs))
+        hearing = OrbHearing(this, Pet(app.prefs), app.speech)
         dictation = Dictation(hearing, ::type, object : Dictation.Show {
             override fun listening(on: Boolean) { orb?.listening = on; if (on) say("Listening") else hush() }
             override fun words(s: String) = say(s.ifEmpty { "Listening" })

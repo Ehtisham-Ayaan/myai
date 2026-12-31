@@ -8,6 +8,8 @@ class App : Application() {
     val prefs: SharedPreferences by lazy { getSharedPreferences("pet", Context.MODE_PRIVATE) }
     val model by lazy { ModelStore(this) }
     val brain by lazy { Brain(this) }
+    val speech by lazy { SpeechPacks(this, prefs) }
+    override fun onCreate() { super.onCreate(); speech.watch() }
 }
 
 /** What the person chose about their pet. */
@@ -19,6 +21,9 @@ class Pet(private val p: SharedPreferences) {
     var language by Text("language", "en-US")
     var pitch: Float get() = p.getFloat("pitch", 1.3f); set(v) = p.edit().putFloat("pitch", v).apply()
     var rate: Float get() = p.getFloat("rate", 1.05f); set(v) = p.edit().putFloat("rate", v).apply()
+    /** TinyASR listens, and not the phone's own recognition. */
+    var tinyEars: Boolean get() = p.getBoolean("tinyEars", true); set(v) = p.edit().putBoolean("tinyEars", v).apply()
+    /** For the phone's own recognition: without the internet. */
     var offlineEars: Boolean get() = p.getBoolean("offlineEars", false); set(v) = p.edit().putBoolean("offlineEars", v).apply()
 
     var search: Boolean get() = p.getBoolean("search", true); set(v) = p.edit().putBoolean("search", v).apply()

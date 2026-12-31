@@ -21,7 +21,7 @@ object SmsWords {
     private val SEND_PLACE = re("^(?:send|share|text|sms)\\s+(?:$PLACE)\\s+(?:to|with)\\s+")
     private val KIND = re("^(?:(schedule)|send|write|draft|compose)\\s+(?:(?:an?|the)\\s+)?(?:new\\s+)?(?:(sms|text(?:\\s+message)?)|message)\\b[\\s,:]*")
     private val TEXT = re("^(?:text|sms|message)\\s+")
-    private val SAYING = re("\\s*(?::\\s+|,?\\s+(?:saying|to\\s+say|that\\s+says|telling\\s+(?:him|her|them)(?:\\s+that)?|that)\\s+)")
+    private val SAYING = re("\\s*(?::\\s+|,?\\s+(?:saying|to\\s+say|that\\s+says|telling\\s+(?:him|her|them)(?:\\s+that)?|that)[,:]?\\s+)")
     private val PHONE = re("(?<![\\d:])(\\+?\\(?\\d(?:[ ().-]*\\d){2,19})(?![\\d:])")
     private val SERIES = re("(?:\\bafter\\s+)?\\bevery\\s+(?:(\\d+)\\s+)?(minutes?|hours?)\\s+for\\s+(?:the\\s+next\\s+)?(an?|\\d+)\\s+(minutes?|hours?)\\b")
     private val CADENCE = re("\\b(?:(daily|every\\s+(?:day|morning|evening|night))|weekly|every\\s+week|every\\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday))\\b")
@@ -42,6 +42,7 @@ object SmsWords {
         val cut = SAYING.find(" $rest")
         var head = if (cut == null) rest else " $rest".substring(0, cut.range.first)
         var message = if (cut == null) "" else " $rest".substring(cut.range.last + 1).trim()
+        if (message.length > 2 && message.first() in "“\"" && message.last() in "”\"") message = message.drop(1).dropLast(1).trim()
 
         // Times belong to the words before "saying". A schedule may also name its time at the very end.
         var time = Timing.of(head, now)
