@@ -14,7 +14,6 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.graphics.text.LineBreaker
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -87,7 +86,7 @@ class MainActivity : Activity() {
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); sentFrom(i) }
-    /** A tap on a text message notification, or on the floating orb before it may use the microphone. */
+    /** A tap on a text message notification, or on the Orb keyboard before it may use the microphone. */
     private fun sentFrom(i: Intent) {
         when (i.data?.host) { "sms" -> openSms(SmsDraft()); "microphone" -> allowMicrophone {} }
     }
@@ -111,8 +110,8 @@ class MainActivity : Activity() {
         if (isFinishing && staysOpen) app.brain.sleep()
         super.onDestroy()
     }
-    private val staysOpen get() = ScheduledSmsService.waiting || VoiceTyping.on
-    /** Waiting texts and voice typing keep the app running in the background, and the model must not fill the phone's memory all that time. */
+    private val staysOpen get() = ScheduledSmsService.waiting || OrbKeyboard.on
+    /** Waiting texts and the Orb keyboard keep the app running in the background, and the model must not fill the phone's memory all that time. */
     private val rest = Runnable { if (!visible && staysOpen && app.brain.awake) { resting = true; app.brain.sleep() } }
     private var resting = false
 
@@ -536,12 +535,10 @@ class MainActivity : Activity() {
         ears.setOnCheckedChangeListener { _, _ -> showEars() }; langs.setOnCheckedChangeListener { _, _ -> pack.show() }
         showEars(); pack.show()
 
-        if (Build.VERSION.SDK_INT >= 33) { // older Android can't type into other apps this way
-            val typing = section(col, "Typing in other apps")
-            typing.addView(item("Voice typing", "A small orb floats beside text boxes, such as in WhatsApp. Tap it and speak, and it types your words. You press Send.",
-                R.drawable.ic_chevron, typingState) { openVoiceTyping() }.also { typingTag = it.getChildAt(1) as TextView }, wide(0))
-            hint(typing, "Drag the orb to move it. Hold it to hide it until the next text box. It sees only the text beside your cursor, and stays away from passwords.")
-        }
+        val typing = section(col, "Typing in other apps")
+        typing.addView(item("Orb voice keyboard", "Speak in WhatsApp or any other app, and your words are typed there. You press Send.",
+            R.drawable.ic_chevron, typingState) { openKeyboard() }.also { typingTag = it.getChildAt(1) as TextView }, wide(0))
+        hint(typing, "It listens only after you tap the orb on the keyboard, and stays out of password boxes.")
 
         val memory = section(col, "Its memory")
         part(memory, "What it remembers about you", notes)
@@ -609,16 +606,24 @@ class MainActivity : Activity() {
         }
     }
 
-    private val typingState get() = if (VoiceTyping.on) "On" else "Off"
+    private val typingState get() = if (OrbKeyboard.turnedOn(this)) "On" else "Off"
     private var typingTag: TextView? = null
-    private fun openVoiceTyping() {
-        fun go() = startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        if (VoiceTyping.on) return go()
+    private fun openKeyboard() {
+        fun phoneKeyboards() = startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        if (OrbKeyboard.turnedOn(this)) {
+            AlertDialog.Builder(this).setTitle("Using the Orb keyboard")
+                .setMessage("1. In WhatsApp, tap the message box.\n2. Tap the small keyboard icon at the bottom of the screen, or hold the space bar on your usual keyboard, and choose Orb.\n" +
+                    "3. Tap the orb and speak.\n\nThe Keyboard button beside the orb takes you back to your usual keyboard.")
+                .setPositiveButton("Got it", null)
+                .setNeutralButton("Switch now") { _, _ -> getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+                .setNegativeButton("Phone settings") { _, _ -> phoneKeyboards() }.show()
+            return
+        }
         allowMicrophone {
-            AlertDialog.Builder(this).setTitle("Turn on voice typing")
-                .setMessage("Find Orb voice typing in the next screen, often under Downloaded apps, and turn it on.\n\n" +
-                    "If Android says the setting is restricted, open App info, tap the three dots, choose Allow restricted settings, and try again.")
-                .setPositiveButton("Continue") { _, _ -> go() }.setNeutralButton("App info") { _, _ -> appInfo() }.setNegativeButton("Not now", null).show()
+            AlertDialog.Builder(this).setTitle("Turn on the Orb keyboard")
+                .setMessage("Turn on Orb voice keyboard in the next screen, then come back here to see how to use it.\n\n" +
+                    "Android warns about every new keyboard, because a keyboard could collect what you type. Orb only looks at the text beside your cursor, to get spaces and capitals right, and doesn't save it.")
+                .setPositiveButton("Continue") { _, _ -> phoneKeyboards() }.setNegativeButton("Not now", null).show()
         }
     }
 

@@ -133,7 +133,7 @@ class TinyHearing(private val ctx: Context, private val pet: Pet, private val pa
 
     override fun listen(to: Voice.Ears) {
         deafen()
-        // The main screen and the floating orb share one microphone and one engine. The newest one gets them.
+        // The main screen and the Orb keyboard share one microphone and one engine. The newest one gets them.
         holder?.takeIf { it !== this }?.let { other -> other.turn?.also { other.deafen(); it.to.problem("I'm listening somewhere else now.") } }
         holder = this
         turn = Turn(to).also { it.begin() }
