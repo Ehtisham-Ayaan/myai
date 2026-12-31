@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private var thoughts = ""
     private var sources = emptyList<WebSearch.Hit>()
     private var models: ModelsPage? = null
+    private var sms: SmsPage? = null
     private lateinit var talk: Button
     private lateinit var typeRow: LinearLayout
     private lateinit var typed: EditText
@@ -68,15 +69,33 @@ class MainActivity : Activity() {
         root.addView(ImageView(this).apply { setImageResource(R.drawable.backdrop); scaleType = ImageView.ScaleType.CENTER_CROP }, fill())
         setContentView(root)
         if (app.model.ready) showHome() else showSetup()
+        // Some phones drop an app's alarms when it is swiped away, so waiting texts are set again.
+        thread { runCatching { ScheduledSms.restore(applicationContext) } }
+        if (b == null) smsFrom(intent)
     }
 
-    override fun onStart() { super.onStart(); visible = true; models?.watch(); if (home == null && app.model.started) watchDownload() }
-    override fun onStop() { visible = false; stopLive(); super.onStop() }
-    override fun onDestroy() { main.removeCallbacksAndMessages(null); voice.release(); super.onDestroy() }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); smsFrom(i) }
+    /** A tap on a text message notification. */
+    private fun smsFrom(i: Intent) { if (i.data?.host == "sms") openSms(SmsDraft()) }
+
+    override fun onStart() { super.onStart(); visible = true; models?.watch()
+        main.removeCallbacks(rest)
+        if (home != null && resting) { resting = false; wakeUp { app.brain.wake(it) } }
+        if (home == null && app.model.started) watchDownload()
+    }
+    override fun onStop() { visible = false; stopLive(); main.postDelayed(rest, 120_000); super.onStop() }
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null); voice.release(); sms?.close()
+        if (isFinishing && ScheduledSmsService.waiting) app.brain.sleep()
+        super.onDestroy()
+    }
+    /** Waiting texts keep the app running in the background, and the model must not fill the phone's memory all that time. */
+    private val rest = Runnable { if (!visible && ScheduledSmsService.waiting && app.brain.awake) { resting = true; app.brain.sleep() } }
+    private var resting = false
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (models != null) closeModels() else if (settings != null) closeSettings() else @Suppress("DEPRECATION") super.onBackPressed()
+        if (sms != null) closeSms() else if (models != null) closeModels() else if (settings != null) closeSettings() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     // ---------- first run ----------
@@ -187,6 +206,7 @@ class MainActivity : Activity() {
         col.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER; setPadding(dp(20), dp(4), dp(20), dp(18))
             addView(icon(R.drawable.ic_keyboard, "Type instead") { toggleTyping() })
+            addView(icon(R.drawable.ic_sms, "Text messages") { openSms(SmsDraft()) }.apply { (layoutParams as ViewGroup.MarginLayoutParams).marginStart = dp(8) })
             addView(talk, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginStart = dp(14); marginEnd = dp(14) })
             addView(icon(R.drawable.ic_settings, "Settings") { openSettings() })
         }, row(0))
@@ -240,8 +260,46 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(code: Int, p: Array<out String>, r: IntArray) {
+        if (code == ASK) { val f = asked; asked = null; f?.invoke(r.firstOrNull() == PackageManager.PERMISSION_GRANTED); return }
         if (r.firstOrNull() == PackageManager.PERMISSION_GRANTED) startLive()
         else said.text = "I need the microphone to hear you. You can allow it in your phone's settings, or type to me."
+    }
+
+    private var asked: ((Boolean) -> Unit)? = null
+    private var opened: ((Intent?) -> Unit)? = null
+
+    /** Asks for one permission if needed, and tells [then] whether it is allowed. */
+    internal fun ask(permission: String, then: (Boolean) -> Unit) {
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return then(true)
+        asked = then
+        requestPermissions(arrayOf(permission), ASK)
+    }
+
+    /** Opens another app's screen and gives [then] what the person picked there. */
+    @Suppress("DEPRECATION")
+    internal fun open(i: Intent, then: (Intent?) -> Unit) { opened = then; startActivityForResult(i, ASK) }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        val f = opened; opened = null
+        if (code == ASK && result == RESULT_OK) f?.invoke(data)
+    }
+
+    // ---------- text messages ----------
+    private fun openSms(draft: SmsDraft) {
+        if (home == null) return
+        if (sms != null) { if (draft == SmsDraft()) return; closeSms() }
+        if (models != null) closeModels()
+        if (settings != null) closeSettings()
+        stopLive(); hideKeyboard()
+        home?.visibility = View.INVISIBLE
+        sms = SmsPage(this, draft) { closeSms() }.also { root.addView(it.view, fill()) }
+    }
+
+    private fun closeSms() {
+        val page = sms ?: return
+        hideKeyboard(); page.close(); root.removeView(page.view); sms = null
+        home?.visibility = View.VISIBLE
     }
 
     private fun stopLive() {
@@ -266,6 +324,12 @@ class MainActivity : Activity() {
     }
 
     private fun answer(words: String) {
+        // Asked to text someone: open the message for checking. The model itself never sends anything.
+        if (Care.reply(words, pet.language) == null) SmsWords.read(words)?.let {
+            openSms(it)
+            heard.text = words; said.text = "I put your text message together for you to check."
+            return
+        }
         heard.text = words
         said.text = ""
         show(Mood.THINK)
@@ -458,11 +522,11 @@ class MainActivity : Activity() {
     internal fun pill(s: String, f: () -> Unit) = button(s, 0xFFFFD98A.toInt(), 0, 0xFF1B1140.toInt(), f)
     internal fun outline(s: String, f: () -> Unit) = button(s, 0, 0x99A79BEA.toInt(), Color.WHITE, f)
     private fun icon(res: Int, what: String, f: () -> Unit) = ImageButton(this).apply {
-        setImageResource(res); contentDescription = what; layoutParams = ViewGroup.LayoutParams(dp(54), dp(54))
+        setImageResource(res); contentDescription = what; layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
         background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape(0x99140F38.toInt(), 0x66A79BEA, 27), null)
         setOnClickListener { f() }
     }
-    private fun toggle(s: String, on: Boolean) = Switch(this).apply { text = s; setTextColor(Color.WHITE); textSize = 15f; isChecked = on; minHeight = dp(48) }
+    internal fun toggle(s: String, on: Boolean) = Switch(this).apply { text = s; setTextColor(Color.WHITE); textSize = 15f; isChecked = on; minHeight = dp(48) }
     private fun link(s: String, f: () -> Unit) = text(s, 14f, Mood.LISTEN.glow).apply {
         visibility = View.GONE; gravity = Gravity.CENTER; minHeight = dp(44); setPadding(dp(16), 0, dp(16), 0); setOnClickListener { f() }
     }
@@ -470,5 +534,5 @@ class MainActivity : Activity() {
     private fun value(s: SeekBar, lo: Float, hi: Float) = lo + s.progress / 100f * (hi - lo)
     internal fun hideKeyboard() { getSystemService(Context.INPUT_METHOD_SERVICE).let { (it as InputMethodManager).hideSoftInputFromWindow(root.windowToken, 0) }; currentFocus?.clearFocus() }
 
-    companion object { internal const val DIM = 0xFFC9C4E8.toInt() }
+    companion object { internal const val DIM = 0xFFC9C4E8.toInt(); private const val ASK = 2 }
 }
