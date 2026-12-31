@@ -1,0 +1,6 @@
+<resources>
+    <bool name="voice_typing">false</bool> <!-- typing into other apps needs Android 13 -->
+    <string name="voice_typing">Orb voice typing</string>
+    <string name="voice_typing_summary">Speak into any text box with a floating orb</string>
+    <string name="voice_typing_about">Shows a small orb over other apps while you are in a text box. Tap it and speak, and your words are typed there. Orb never presses Send.\n\nIt listens only after you tap it. It does not read your screen: it looks only at the few characters beside the cursor, to get spaces and capitals right. It stays away from password boxes.</string>
+</resources>

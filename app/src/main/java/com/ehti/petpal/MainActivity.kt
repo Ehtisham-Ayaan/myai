@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.graphics.text.LineBreaker
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -82,14 +83,23 @@ class MainActivity : Activity() {
         if (app.model.ready) showHome() else showSetup()
         // Some phones drop an app's alarms when it is swiped away, so waiting texts are set again.
         thread { runCatching { ScheduledSms.restore(applicationContext) } }
-        if (b == null) smsFrom(intent)
+        if (b == null) sentFrom(intent)
     }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); smsFrom(i) }
-    /** A tap on a text message notification. */
-    private fun smsFrom(i: Intent) { if (i.data?.host == "sms") openSms(SmsDraft()) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); sentFrom(i) }
+    /** A tap on a text message notification, or on the floating orb before it may use the microphone. */
+    private fun sentFrom(i: Intent) {
+        when (i.data?.host) { "sms" -> openSms(SmsDraft()); "microphone" -> allowMicrophone {} }
+    }
+    private fun allowMicrophone(then: () -> Unit) = ask(Manifest.permission.RECORD_AUDIO) { ok ->
+        if (ok) then() else AlertDialog.Builder(this).setTitle("Orb can't hear you")
+            .setMessage("Voice typing needs the microphone. Allow it under Permissions.")
+            .setPositiveButton("Open settings") { _, _ -> appInfo() }.setNegativeButton("Not now", null).show()
+    }
+    private fun appInfo() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
 
     override fun onStart() { super.onStart(); visible = true; models?.watch()
+        typingTag?.text = typingState // it is changed in the phone's settings
         main.removeCallbacks(rest)
         if (home != null && resting) { resting = false; wakeUp { app.brain.wake(it) } }
         if (home == null && app.model.started) watchDownload()
@@ -97,11 +107,12 @@ class MainActivity : Activity() {
     override fun onStop() { visible = false; stopLive(); main.postDelayed(rest, 120_000); super.onStop() }
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null); voice.release(); sms?.close()
-        if (isFinishing && ScheduledSmsService.waiting) app.brain.sleep()
+        if (isFinishing && staysOpen) app.brain.sleep()
         super.onDestroy()
     }
-    /** Waiting texts keep the app running in the background, and the model must not fill the phone's memory all that time. */
-    private val rest = Runnable { if (!visible && ScheduledSmsService.waiting && app.brain.awake) { resting = true; app.brain.sleep() } }
+    private val staysOpen get() = ScheduledSmsService.waiting || VoiceTyping.on
+    /** Waiting texts and voice typing keep the app running in the background, and the model must not fill the phone's memory all that time. */
+    private val rest = Runnable { if (!visible && staysOpen && app.brain.awake) { resting = true; app.brain.sleep() } }
     private var resting = false
 
     @Deprecated("Deprecated in Java")
@@ -324,7 +335,7 @@ class MainActivity : Activity() {
         if (r.firstOrNull() == PackageManager.PERMISSION_GRANTED) startLive()
         else {
             said.text = "I need the microphone to hear you."
-            offer("Allow it in settings" to { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) },
+            offer("Allow it in settings" to { appInfo() },
                 "Type instead" to { startTyping() })
         }
     }
@@ -509,6 +520,13 @@ class MainActivity : Activity() {
                 .onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }, wide(8))
 
+        if (Build.VERSION.SDK_INT >= 33) { // older Android can't type into other apps this way
+            val typing = section(col, "Typing in other apps")
+            typing.addView(item("Voice typing", "A small orb floats beside text boxes, such as in WhatsApp. Tap it and speak, and it types your words. You press Send.",
+                R.drawable.ic_chevron, typingState) { openVoiceTyping() }.also { typingTag = it.getChildAt(1) as TextView }, wide(0))
+            hint(typing, "Drag the orb to move it. Hold it to hide it until the next text box. It sees only the text beside your cursor, and stays away from passwords.")
+        }
+
         val memory = section(col, "Its memory")
         part(memory, "What it remembers about you", notes)
         memory.addView(outline("Forget everything") {
@@ -541,6 +559,19 @@ class MainActivity : Activity() {
         home?.visibility = View.VISIBLE
         title.text = pet.name
         if (mustReload) { mustReload = false; said.text = ""; offer(); wakeUp { app.brain.reload(it) } } else app.brain.refresh()
+    }
+
+    private val typingState get() = if (VoiceTyping.on) "On" else "Off"
+    private var typingTag: TextView? = null
+    private fun openVoiceTyping() {
+        fun go() = startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        if (VoiceTyping.on) return go()
+        allowMicrophone {
+            AlertDialog.Builder(this).setTitle("Turn on voice typing")
+                .setMessage("Find Orb voice typing in the next screen, often under Downloaded apps, and turn it on.\n\n" +
+                    "If Android says the setting is restricted, open App info, tap the three dots, choose Allow restricted settings, and try again.")
+                .setPositiveButton("Continue") { _, _ -> go() }.setNeutralButton("App info") { _, _ -> appInfo() }.setNegativeButton("Not now", null).show()
+        }
     }
 
     private fun openModels() {
