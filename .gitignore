@@ -1,0 +1,23 @@
+# Signing key and its passwords: never commit these
+/signing/
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Built apps and build output
+*.apk
+*.aab
+*.idsig
+build/
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+
+# Local setup and model files
+local.properties
+.idea/
+*.iml
+.DS_Store
+*.gguf
