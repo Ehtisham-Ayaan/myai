@@ -8,7 +8,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
@@ -19,8 +18,6 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -39,17 +36,17 @@ class SmsPage(private val a: MainActivity, draft: SmsDraft, private val leave: (
     private var at: LocalDateTime? = draft.at
 
     private val phone = a.field(draft.phone, "Phone number").apply { inputType = InputType.TYPE_CLASS_PHONE }
-    private val message = a.field(draft.message, "What to say", lines = true)
+    private val message = a.field(draft.message, "Write your message", lines = true)
     private val place = a.toggle("Add my live location. The text names your area at the moment it is sent.", draft.location)
-    private val mode = choices(listOf("Now", "Later", "On repeat"), if (draft.everyMinutes > 0) 2 else if (draft.timed) 1 else 0)
-    private val repeat = choices(listOf("Once", "Daily", "Weekly"), listOf("once", "daily", "weekly").indexOf(draft.recurrence))
+    private val mode = a.segments(listOf("Now", "Later", "On repeat"), if (draft.everyMinutes > 0) 2 else if (draft.timed) 1 else 0)
+    private val repeat = a.segments(listOf("Once", "Daily", "Weekly"), listOf("once", "daily", "weekly").indexOf(draft.recurrence))
     private val time = a.outline("") { pickTime() }
     private val every = number(draft.everyMinutes)
     private val length = number(draft.forMinutes)
     private val seriesText = a.text("", 13f, MainActivity.DIM)
     private val later = a.column()
     private val series = a.column()
-    private val note = a.text("", 15f, 0xFFFFD98A.toInt()).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; visibility = View.GONE }
+    private val note = a.text("", 15f, Ui.GOLD).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; visibility = View.GONE }
     private val help = a.column()
     private val go = a.pill("") { submit() }
     private val list = a.column()
@@ -57,28 +54,26 @@ class SmsPage(private val a: MainActivity, draft: SmsDraft, private val leave: (
     val view: View
 
     init {
-        val col = a.column().apply { setPadding(a.dp(24), a.dp(20), a.dp(24), a.dp(28)) }
-        col.addView(a.text("Text messages", 28f, serif = true))
-        col.addView(a.label(if (draft.name.isEmpty()) "To" else "To ${draft.name}. Choose their number."), a.row(18))
-        col.addView(phone, a.row(6))
-        col.addView(a.outline("Choose from contacts") { pickContact() }, a.row(10, a.dp(50)))
-        col.addView(a.label("Message"), a.row(20)); col.addView(message, a.row(6))
-        col.addView(place, a.row(14))
-        col.addView(a.label("When to send"), a.row(20)); col.addView(mode, a.row(2))
-        later.addView(time, a.row(4, a.dp(50))); later.addView(repeat, a.row(6))
-        col.addView(later)
-        series.addView(a.label("Every how many minutes"), a.row(6)); series.addView(every, a.row(6))
+        val col = a.column()
+        val who = a.section(col, "Message")
+        who.addView(a.label(if (draft.name.isEmpty()) "To" else "To ${draft.name}. Choose their number."))
+        who.addView(phone, a.row(6))
+        who.addView(a.outline("Choose from contacts", R.drawable.ic_person) { pickContact() }, a.row(10))
+        who.addView(a.label("What to say"), a.row(18)); who.addView(message, a.row(6))
+        who.addView(place, a.row(12))
+        val whenTo = a.section(col, "When to send")
+        whenTo.addView(mode)
+        later.addView(time, a.row(12)); later.addView(repeat, a.row(12))
+        whenTo.addView(later)
+        series.addView(a.label("Every how many minutes"), a.row(14)); series.addView(every, a.row(6))
         series.addView(a.label("Keep going for how many minutes"), a.row(14)); series.addView(length, a.row(6))
         series.addView(seriesText, a.row(8))
-        col.addView(series)
+        whenTo.addView(series)
         col.addView(note, a.row(18)); col.addView(help)
-        col.addView(go, a.row(18, a.dp(56)))
+        col.addView(go, a.row(20))
         col.addView(a.text("Texts go out from your SIM, so your network's usual charges apply.", 13f, MainActivity.DIM), a.row(10))
-        col.addView(list, a.row(14))
-        val page = a.column().apply { setBackgroundColor(0xF20B0922.toInt()); isClickable = true }
-        page.addView(scroller.apply { addView(col) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        page.addView(a.outline("Close") { leave() }, a.row(8, a.dp(52)).apply { marginStart = a.dp(24); marginEnd = a.dp(24); bottomMargin = a.dp(16) })
-        view = a.inset(page)
+        col.addView(list)
+        view = a.page("Text messages", col, null, scroller) { leave() }
 
         mode.setOnCheckedChangeListener { _, _ -> refresh() }
         listOf(every, length).forEach { it.addTextChangedListener(object : android.text.TextWatcher {
@@ -92,13 +87,6 @@ class SmsPage(private val a: MainActivity, draft: SmsDraft, private val leave: (
 
     fun close() { open = false; search?.cancel(); log.unregisterOnSharedPreferenceChangeListener(changed) }
 
-    private fun choices(names: List<String>, chosen: Int) = RadioGroup(a).apply {
-        orientation = LinearLayout.HORIZONTAL
-        names.forEachIndexed { i, s ->
-            addView(RadioButton(a).apply { id = i + 1; text = s; setTextColor(Color.WHITE); textSize = 16f; minHeight = a.dp(48); setPadding(a.dp(4), 0, a.dp(16), 0) })
-        }
-        check(chosen.coerceAtLeast(0) + 1)
-    }
     private fun number(v: Int) = a.field(if (v > 0) "$v" else "", "Minutes").apply { inputType = InputType.TYPE_CLASS_NUMBER }
     private fun how() = Send.entries[mode.checkedRadioButtonId - 1]
 
@@ -114,7 +102,7 @@ class SmsPage(private val a: MainActivity, draft: SmsDraft, private val leave: (
     private fun tell(s: String, vararg buttons: Pair<String, () -> Unit>) {
         note.text = s; note.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
         help.removeAllViews()
-        buttons.forEach { (name, f) -> help.addView(a.outline(name, f), a.row(10, a.dp(50))) }
+        buttons.forEach { (name, f) -> help.addView(a.outline(name, f = f), a.row(10)) }
         if (s.isNotEmpty()) note.post { note.requestRectangleOnScreen(android.graphics.Rect(0, 0, note.width, note.height + help.height + go.height)) }
     }
     private fun working(on: Boolean) { busy = on; go.isEnabled = !on; go.alpha = if (on) .5f else 1f }
@@ -243,33 +231,31 @@ class SmsPage(private val a: MainActivity, draft: SmsDraft, private val leave: (
         list.removeAllViews()
         val all = ScheduledSms.list(a)
         val (waiting, past) = all.partition { it.status.isEmpty() }
-        if (waiting.isNotEmpty()) list.addView(a.label("Waiting to be sent"), a.row(14))
-        waiting.forEach { item(it) }
-        if (past.isNotEmpty()) {
-            list.addView(a.label("Earlier"), a.row(18))
-            past.take(20).forEach { item(it) }
-            list.addView(a.outline("Clear earlier texts") { past.forEach { ScheduledSms.cancel(a, it.id) } }, a.row(8, a.dp(50)))
+        if (waiting.isNotEmpty()) a.section(list, "Waiting to be sent").also { c -> waiting.forEach { item(c, it) } }
+        if (past.isNotEmpty()) a.section(list, "Earlier").also { c ->
+            past.take(20).forEach { item(c, it) }
+            c.addView(a.outline("Clear earlier texts") { past.forEach { ScheduledSms.cancel(a, it.id) } }, a.row(8))
         }
+        // The heading of the first group needs the same gap as the others.
+        if (list.childCount > 0) list.getChildAt(0).layoutParams = a.row(28)
     }
 
-    private fun item(t: SmsItem) {
+    private fun item(to: LinearLayout, t: SmsItem) {
         val repeats = when (t.recurrence) { "daily" -> ", then daily"; "weekly" -> ", then weekly"; "interval" -> ", then every ${t.minutes} minutes"; else -> "" }
         val waiting = t.status.isEmpty()
-        list.addView(a.column().apply {
-            setPadding(0, a.dp(12), 0, a.dp(12)); minimumHeight = a.dp(56)
-            addView(a.text(t.phone, 16f))
-            addView(a.text(full(t.time) + if (waiting) repeats else "", 13f, MainActivity.DIM))
-            if (t.message.isNotBlank()) addView(a.text(t.message, 14f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
-            val status = t.status.ifEmpty { t.lastStatus.let { if (it.isEmpty()) "" else "Last one: $it" } }
-            if (status.isNotEmpty()) addView(a.text(status, 13f, 0xFF7DFFD6.toInt()))
-            if (waiting) addView(a.text("Tap to cancel", 13f, 0xFFFFD98A.toInt()))
-            setOnClickListener {
-                AlertDialog.Builder(a).setTitle(if (waiting) "Cancel this text?" else "Remove from the list?")
-                    .setMessage("${t.phone}\n${t.message}")
-                    .setPositiveButton(if (waiting) "Cancel text" else "Remove") { _, _ -> ScheduledSms.cancel(a, t.id) }
-                    .setNegativeButton("Keep", null).show()
-            }
-        })
+        val status = t.status.ifEmpty { t.lastStatus.let { if (it.isEmpty()) "" else "Last one: $it" } }
+        val row = a.item(t.phone, full(t.time) + if (waiting) repeats else "", if (waiting) R.drawable.ic_close else 0) {
+            AlertDialog.Builder(a).setTitle(if (waiting) "Cancel this text?" else "Remove from the list?")
+                .setMessage("${t.phone}\n${t.message}")
+                .setPositiveButton(if (waiting) "Cancel text" else "Remove") { _, _ -> ScheduledSms.cancel(a, t.id) }
+                .setNegativeButton("Keep", null).show()
+        }
+        (row.getChildAt(0) as LinearLayout).apply {
+            if (t.message.isNotBlank()) addView(a.text(t.message, 14f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, a.row(4))
+            if (status.isNotEmpty()) addView(a.text(status, 13f, Ui.MINT), a.row(2))
+            if (waiting) addView(a.text("Tap to cancel", 13f, Ui.GOLD), a.row(2))
+        }
+        to.addView(row)
     }
 
     private fun millis(t: LocalDateTime) = t.truncatedTo(ChronoUnit.MINUTES).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

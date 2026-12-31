@@ -11,3 +11,6 @@
   `ScheduledSms.kt` sends, schedules and records results with exact alarms, `ScheduledSmsService.kt` keeps waiting texts alive, `ScheduledSmsLocationService.kt` and `PlaceFinder.kt` look up
   the approximate place when a text is due.
 - Tests: `./gradlew :app:testDebugUnitTest -PllamaDir=<llama.cpp checkout>`. They use a pretend phone, so no real text is sent.
+- `Ui.kt` has the colours and the custom controls. The shared building blocks (page, section, item, toggle, segments) are at the end of `MainActivity.kt`.
+- `ScreensTest` opens the screens and checks touch sizes and labels. Set `SHOTS=<folder>` to also save pictures of them.
+- Headings use Marcellus by Astigmatic, renamed as its license asks (`licenses/Marcellus-OFL.txt`). The layout follows the UI/UX Pro Max guidelines.

@@ -1,9 +1,18 @@
 <resources>
     <color name="night">#070618</color>
+    <color name="raised">#1A1440</color>
+    <color name="line">#66A79BEA</color>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:colorAccent">#7DFFD6</item>
+        <item name="android:colorBackgroundFloating">@color/raised</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#7DFFD6</item>
+        <item name="android:windowBackground">@drawable/dialog</item>
+        <item name="android:colorBackgroundFloating">@color/raised</item>
     </style>
 </resources>
