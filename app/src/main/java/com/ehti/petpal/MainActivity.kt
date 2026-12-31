@@ -381,7 +381,7 @@ class MainActivity : Activity() {
 
     private fun sendTyped() {
         val t = typed.text.toString().trim()
-        if (t.isEmpty() || !app.brain.awake) return
+        if (t.isEmpty() || (!app.brain.awake && SmsWords.read(t) == null)) return // texting someone doesn't need the model
         typed.setText("")
         voice.deafen()
         answer(t)
