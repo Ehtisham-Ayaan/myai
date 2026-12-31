@@ -3,8 +3,13 @@
 #include <android/log.h>
 #include <jni.h>
 #include <memory>
+#include <mutex>
 
 static std::unique_ptr<Engine> g;
+static std::mutex gate; // stop() comes from another thread, so it must not meet a model that is being replaced
+static void put(std::unique_ptr<Engine> n) {
+    { std::lock_guard<std::mutex> l(gate); g.swap(n); }
+}
 
 // Real UTF-8 both ways: JNI's own string calls use a modified form that breaks on emoji.
 static std::string str(JNIEnv * e, jbyteArray a) {
@@ -37,11 +42,11 @@ FN(jbyteArray, load)(JNIEnv * e, jobject, jbyteArray lib, jbyteArray path, jint 
         llama_backend_init();
         ready = true;
     }
-    g.reset();
+    put(nullptr);
     auto n = std::make_unique<Engine>();
     std::string err;
     try { err = n->load(str(e, path), threads, ctx); } catch (const std::exception & x) { err = x.what(); }
-    if (err.empty()) g = std::move(n);
+    if (err.empty()) put(std::move(n));
     return bytes(e, err);
 }
 FN(jbyteArray, prime)(JNIEnv * e, jobject, jbyteArray m, jbyteArray t, jboolean think) {
@@ -56,7 +61,8 @@ FN(jbyteArray, chat)(JNIEnv * e, jobject, jbyteArray m, jbyteArray t, jboolean t
         e->DeleteLocalRef(a);
     }));
 }
-FN(void, stop)(JNIEnv *, jobject) { if (g) g->stop(); }
+FN(void, unload)(JNIEnv *, jobject) { put(nullptr); }
+FN(void, stop)(JNIEnv *, jobject) { std::lock_guard<std::mutex> l(gate); if (g) g->stop(); }
 FN(void, arm)(JNIEnv *, jobject) { if (g) g->arm(); }
 FN(jint, used)(JNIEnv *, jobject) { return g ? g->used() : 0; }
 FN(jint, limit)(JNIEnv *, jobject) { return g ? g->limit() : 0; }

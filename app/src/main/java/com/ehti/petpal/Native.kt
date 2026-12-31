@@ -9,6 +9,7 @@ object Native {
     external fun load(libDir: ByteArray, path: ByteArray, threads: Int, ctx: Int): ByteArray
     external fun prime(messages: ByteArray, tools: ByteArray, think: Boolean): ByteArray
     external fun chat(messages: ByteArray, tools: ByteArray, think: Boolean, max: Int, maxThoughts: Int, temp: Float, cb: OnText): ByteArray
+    external fun unload()
     external fun stop()
     external fun arm()
     external fun used(): Int

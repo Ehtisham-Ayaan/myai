@@ -80,6 +80,9 @@ class Brain(private val app: App) {
     /** Switch model or context size. */
     fun reload(done: (String?) -> Unit) { hush(); awake = false; wake(done) }
 
+    /** Gives the model's memory back to the phone. [wake] loads it again. */
+    fun sleep() { if (!awake) return; hush(); awake = false; worker.execute { Native.unload() } }
+
     /** Apply changed settings or notes. */
     fun refresh() { worker.execute { if (awake) rebuild() } }
 
