@@ -1,9 +1,0 @@
-<!-- canRetrieveWindowContent is left out on purpose: the service can't read the screen. -->
-<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged"
-    android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagInputMethodEditor"
-    android:notificationTimeout="100"
-    android:summary="@string/voice_typing_summary"
-    android:description="@string/voice_typing_about"
-    android:settingsActivity="com.ehti.petpal.MainActivity" />

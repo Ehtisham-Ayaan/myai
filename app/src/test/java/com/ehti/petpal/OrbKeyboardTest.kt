@@ -1,23 +1,20 @@
 package com.ehti.petpal
 
 import android.text.InputType
-import android.view.accessibility.AccessibilityEvent
-import android.view.inputmethod.EditorInfo
-import android.view.WindowManager
+import android.view.inputmethod.BaseInputConnection
+import android.widget.EditText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowWindowManagerImpl
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class VoiceTypingTest {
+class OrbKeyboardTest {
     private val text = InputType.TYPE_CLASS_TEXT
 
     @Test fun staysAwayFromPasswordsAndNumbers() {
@@ -51,6 +48,7 @@ class VoiceTypingTest {
     private var works = true
     private val dictation = Dictation(hearing, { typed += it; works }, object : Dictation.Show {
         override fun listening(on: Boolean) {}
+        override fun finishing() {}
         override fun words(s: String) {}
         override fun loud(v: Float) {}
         override fun note(s: String) { notes += s }
@@ -83,24 +81,42 @@ class VoiceTypingTest {
         assertFalse(dictation.on); assertEquals(1, notes.size)
     }
 
-    private fun shown(s: VoiceTypingService) =
-        (Shadows.shadowOf(s.getSystemService(WindowManager::class.java)) as ShadowWindowManagerImpl).views.filterIsInstance<FloatingOrb>().size
-    private fun box(from: String, type: Int = text) = EditorInfo().apply { packageName = from; inputType = type }
-    @Suppress("DEPRECATION")
-    private fun opened(from: String) = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply { packageName = from }
+    @Test fun listensOnAfterTheTextIsSent() {
+        dictation.start(); dictation.again()
+        assertEquals(listOf("listen", "deafen", "listen"), hearing.did)
+        dictation.finish(); dictation.again(); assertFalse(dictation.on)
+    }
 
-    @Test fun orbComesAndGoesWithTheTextBox() {
-        val s = Robolectric.buildService(VoiceTypingService::class.java).create().get()
-        VoiceTypingService::class.java.getDeclaredMethod("onServiceConnected").apply { isAccessible = true }.invoke(s)
-        assertTrue(VoiceTyping.on)
-        s.entered(box("com.whatsapp"), true); assertEquals(1, shown(s))
-        s.onAccessibilityEvent(opened("com.android.systemui")); assertEquals(1, shown(s))
-        s.onAccessibilityEvent(opened("com.some.launcher")); assertEquals(0, shown(s))
-        s.entered(box("com.whatsapp"), true); s.left(); assertEquals(0, shown(s))
-        s.entered(box("com.whatsapp", text or InputType.TYPE_TEXT_VARIATION_PASSWORD), true); assertEquals(0, shown(s))
-        s.entered(box(s.packageName), true); assertEquals(0, shown(s))
-        s.entered(box("com.whatsapp"), false); assertEquals(0, shown(s))
-        s.entered(box("com.whatsapp"), true); s.onDestroy(); assertEquals(0, shown(s))
-        assertFalse(VoiceTyping.on)
+    private val field = EditText(RuntimeEnvironment.getApplication())
+    private val box = object : BaseInputConnection(field, true) { override fun getEditable() = field.text }
+    private val typist = Typist { box }
+    private val cursor get() = field.selectionEnd
+    private val underlined get() = BaseInputConnection.getComposingSpanStart(field.text)
+
+    @Test fun wordsShowWhileTheyAreSaid() {
+        typist.show("hello"); assertEquals("Hello", "${field.text}")
+        typist.show("hello there"); assertEquals("Hello there", "${field.text}")
+        typist.type("Hello there."); assertEquals("Hello there.", "${field.text}"); assertFalse(typist.writing)
+        typist.show("how"); typist.type("how are you"); assertEquals("Hello there. How are you", "${field.text}")
+    }
+
+    @Test fun sentWordsDoNotComeBack() {
+        typist.show("on my way"); assertTrue(typist.moved(cursor, -1)) // late news from before
+        assertTrue(typist.moved(cursor, underlined))
+        field.setText("")
+        assertFalse(typist.moved(0, -1)); assertFalse(typist.writing)
+        typist.show("next"); assertEquals("Next", "${field.text}")
+    }
+
+    @Test fun keepsGoingWhenOnlyTheUnderlineIsLost() {
+        typist.show("on my"); typist.moved(cursor, underlined)
+        box.finishComposingText()
+        assertTrue(typist.moved(cursor, -1))
+        typist.show("on my way"); assertEquals("On my way", "${field.text}")
+    }
+
+    @Test fun deletesTheLastWord() {
+        typist.type("see you soon"); typist.delete(); assertEquals("See you ", "${field.text}")
+        typist.delete(); typist.delete(); typist.delete(); assertEquals("", "${field.text}")
     }
 }
