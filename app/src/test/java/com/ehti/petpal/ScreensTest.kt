@@ -66,12 +66,16 @@ class ScreensTest {
             assertTrue("$name: \"${t.text}\" is cut off", t.layout.height + t.compoundPaddingTop + t.compoundPaddingBottom <= t.height + 2)
     }
 
-    private fun tour() {
-        look(open(), "setup")
+    private fun needsHome() {
         val native = runCatching { System.loadLibrary("petpal") }.isSuccess
         assumeTrue("no libpetpal for this computer", native)
         app.applicationInfo.nativeLibraryDir = "/none"
         RandomAccessFile(app.model.fileOf(Model.DEFAULT), "rw").use { it.setLength(Model.DEFAULT.size) } // an empty file that takes no space
+    }
+
+    private fun tour() {
+        look(open(), "setup")
+        needsHome()
         val h = open()
         look(h, "home")
         call(h, "answer", "Tell me a short story"); look(h, "reply")
@@ -82,6 +86,23 @@ class ScreensTest {
         call(h, "openSettings"); look(h, "settings")
         call(h, "openModels"); look(h, "models"); call(h, "closeModels"); call(h, "closeSettings")
         call(h, "openSms", SmsDraft(phone = "+12025550100", message = "On my way", everyMinutes = 5, forMinutes = 30)); look(h, "sms")
+    }
+
+    /** The words on the screen now. */
+    private fun words(a: MainActivity): List<String> { ShadowLooper.idleMainLooper(); return all(a.window.decorView).filterIsInstance<TextView>().map { "${it.text}" } }
+
+    @Suppress("DEPRECATION")
+    @Test fun backAndRefusedMicrophone() {
+        needsHome()
+        val h = open()
+        fun back(open: String, gone: String) { call(h, open); assertTrue(gone in words(h)); h.onBackPressed(); assertTrue("back leaves $gone", gone !in words(h)) }
+        back("openSettings", "Its memory")
+        call(h, "openSms", SmsDraft()); assertTrue("When to send" in words(h)); h.onBackPressed(); assertTrue("When to send" !in words(h))
+        call(h, "startTyping"); assertTrue("Texts" !in words(h)); h.onBackPressed(); assertTrue("Texts" in words(h))
+        h.onRequestPermissionsResult(1, arrayOf(), intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED))
+        look(h, "refused")
+        assertTrue("Allow it in settings" in words(h) && "Type instead" in words(h))
+        assertTrue(!h.isFinishing)
     }
 
     @Test fun vivo() = tour()
