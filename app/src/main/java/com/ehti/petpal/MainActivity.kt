@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private var thoughts = ""
     private var sources = emptyList<WebSearch.Hit>()
     private var models: ModelsPage? = null
+    private var languages: LanguagesPage? = null
     private var sms: SmsPage? = null
     private lateinit var talk: TalkButton
     private lateinit var typeRow: LinearLayout
@@ -88,7 +89,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); sentFrom(i) }
     /** A tap on a text message notification, or on the Orb keyboard before it may use the microphone. */
     private fun sentFrom(i: Intent) {
-        when (i.data?.host) { "sms" -> openSms(SmsDraft()); "microphone" -> allowMicrophone {} }
+        when (i.data?.host) { "sms" -> openSms(SmsDraft()); "microphone" -> allowMicrophone {}; "languages" -> openLanguages() }
     }
     private fun allowMicrophone(then: () -> Unit) = ask(Manifest.permission.RECORD_AUDIO) { ok ->
         if (ok) then() else AlertDialog.Builder(this).setTitle("Orb can't hear you")
@@ -117,7 +118,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (typing) stopTyping() else if (sms != null) closeSms() else if (models != null) closeModels() else if (settings != null) closeSettings() else @Suppress("DEPRECATION") super.onBackPressed()
+        if (typing) stopTyping() else if (languages != null) closeLanguages() else if (sms != null) closeSms() else if (models != null) closeModels() else if (settings != null) closeSettings() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     // ---------- first run ----------
@@ -536,9 +537,11 @@ class MainActivity : Activity() {
         showEars(); pack.show()
 
         val typing = section(col, "Typing in other apps")
-        typing.addView(item("Orb voice keyboard", "Speak in WhatsApp or any other app, and your words are typed there. You press Send.",
+        typing.addView(item("Orb keyboard", "Type or speak in WhatsApp and every other app, without changing keyboards.",
             R.drawable.ic_chevron, typingState) { openKeyboard() }.also { typingTag = it.getChildAt(1) as TextView }, wide(0))
-        hint(typing, "It listens only after you tap the orb on the keyboard, and stays out of password boxes.")
+        typing.addView(item("Keyboard languages", keyboardNames(), R.drawable.ic_chevron) { openLanguages() }
+            .also { languagesTag = (it.getChildAt(0) as LinearLayout).getChildAt(1) as TextView }, wide(0))
+        hint(typing, "It listens only after you tap the orb on it, and never in password boxes. Orb doesn't keep or send what you type. Spelling help comes from your phone's own spell checker.")
 
         val memory = section(col, "Its memory")
         part(memory, "What it remembers about you", notes)
@@ -613,7 +616,7 @@ class MainActivity : Activity() {
         if (OrbKeyboard.turnedOn(this)) {
             AlertDialog.Builder(this).setTitle("Using the Orb keyboard")
                 .setMessage("1. In WhatsApp, tap the message box.\n2. Tap the small keyboard icon at the bottom of the screen, or hold the space bar on your usual keyboard, and choose Orb.\n" +
-                    "3. Tap the orb and speak.\n\nThe Keyboard button beside the orb takes you back to your usual keyboard.")
+                    "3. Type, or tap the orb at the top right and speak.\n\nThe globe key changes the language. Hold the space bar to choose another keyboard.")
                 .setPositiveButton("Got it", null)
                 .setNeutralButton("Switch now") { _, _ -> getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
                 .setNegativeButton("Phone settings") { _, _ -> phoneKeyboards() }.show()
@@ -621,11 +624,21 @@ class MainActivity : Activity() {
         }
         allowMicrophone {
             AlertDialog.Builder(this).setTitle("Turn on the Orb keyboard")
-                .setMessage("Turn on Orb voice keyboard in the next screen, then come back here to see how to use it.\n\n" +
-                    "Android warns about every new keyboard, because a keyboard could collect what you type. Orb only looks at the text beside your cursor, to get spaces and capitals right, and doesn't save it.")
+                .setMessage("Turn on Orb keyboard in the next screen, then come back here to see how to use it.\n\n" +
+                    "Android warns about every new keyboard, because a keyboard could collect what you type. Orb doesn't keep or send what you type.")
                 .setPositiveButton("Continue") { _, _ -> phoneKeyboards() }.setNegativeButton("Not now", null).show()
         }
     }
+
+    private fun openLanguages() {
+        if (languages != null) return
+        hideKeyboard(); stopLive()
+        listOf(home, settings, setup).forEach { it?.visibility = View.INVISIBLE }
+        languages = LanguagesPage(this) { closeLanguages() }.also { root.addView(it.view, fill()); arrive(it.view) }
+    }
+    private fun closeLanguages() { val page = languages ?: return; hideKeyboard(); leave(page.view); languages = null; languagesTag?.text = keyboardNames(); (settings ?: home ?: setup)?.visibility = View.VISIBLE }
+    private var languagesTag: TextView? = null
+    private fun keyboardNames() = pet.keyboardLanguages.joinToString(", ") { it.name }
 
     private fun openModels() {
         saveSettings(); hideKeyboard()

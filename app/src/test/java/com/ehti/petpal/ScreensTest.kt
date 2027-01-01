@@ -84,7 +84,7 @@ class ScreensTest {
         call(h, "show", talking); look(h, "listening"); call(h, "stopLive")
         call(h, "startTyping"); look(h, "typing"); call(h, "stopTyping")
         call(h, "openSettings"); look(h, "settings")
-        call(h, "openModels"); look(h, "models"); call(h, "closeModels"); call(h, "closeSettings")
+        call(h, "openModels"); look(h, "models"); call(h, "closeModels"); call(h, "openLanguages"); look(h, "languages"); call(h, "closeLanguages"); call(h, "closeSettings")
         call(h, "openSms", SmsDraft(phone = "+12025550100", message = "On my way", everyMinutes = 5, forMinutes = 30)); look(h, "sms")
     }
 

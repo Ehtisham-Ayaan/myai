@@ -56,13 +56,15 @@ internal class HeardWords {
     }
 
     /** Without the dots that stand for "goes on", the comma that Urdu numbers get ("1،500"), and the Russian kind of quotation marks. */
-    val text get() = (settled + open).joinToString(" ").replace(DOTS, "").replace(THOUSANDS, "").replace('«', '“').replace('»', '”').trim()
+    val text get() = (settled + open).joinToString(" ").replace(DOTS, "").replace(THOUSANDS, "").replace('«', '“').replace('»', '”').replace(HAN_GAP, "").trim()
     /** Only the letters. Commas and full stops come late, and are no sign that the person said more. */
     val letters get() = text.replace(SIGNS, "")
 
     private companion object {
         val DOTS = Regex("\\s*(?:\\.{2,}|…)$")
         val THOUSANDS = Regex("(?<=\\d)،(?=\\d{3}(?!\\d))")
+        /** Chinese and Japanese are written without spaces, but the pieces after a pause come separately. */
+        val HAN_GAP = Regex("(?<=[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}。、，？！])\\s+(?=[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}])")
         val SIGNS = Regex("[^\\p{L}\\p{M}\\p{N}]+")
     }
 }
@@ -126,7 +128,8 @@ internal class Leveler {
 }
 
 /** Uses TinyASR, on the phone itself. Its speech pack must be [SpeechPacks.ready]. */
-class TinyHearing(private val ctx: Context, private val pet: Pet, private val packs: SpeechPacks, private val mic: () -> Mic = ::PhoneMic) : Hearing {
+class TinyHearing(private val ctx: Context, private val pet: Pet, private val packs: SpeechPacks,
+    private val language: () -> Language = { Language.of(pet.language) }, private val mic: () -> Mic = ::PhoneMic) : Hearing {
     private val main = Handler(Looper.getMainLooper())
     private var turn: Turn? = null
     private val leveler = Leveler()
@@ -154,9 +157,9 @@ class TinyHearing(private val ctx: Context, private val pet: Pet, private val pa
         private fun last(f: () -> Unit) = main.post { if (!dropped) { turn = null; dropped = true; f() } }
 
         fun begin() {
-            val pack = packs.fileOf(SpeechPack.of(pet.language)); val language = pet.language.substringBefore('-')
+            val pack = packs.fileOf(language().pack); val code = language().code
             // While the model loads, the sound waits in line.
-            TinyAsr.run { if (!dropped) number = TinyAsr.start(ctx, pack, language); if (number == 0) stopped = true }
+            TinyAsr.run { if (!dropped) number = TinyAsr.start(ctx, pack, code); if (number == 0) stopped = true }
             thread(name = "orb-mic") {
                 val m = runCatching(mic).getOrNull()
                 var failed = m == null
@@ -206,13 +209,14 @@ class TinyHearing(private val ctx: Context, private val pet: Pet, private val pa
 }
 
 /** Listens the way the person chose in settings. Until the speech pack has arrived, that is the phone's own recognition. */
-class OrbHearing(ctx: Context, private val pet: Pet, private val packs: SpeechPacks) : Hearing {
-    private val tiny = TinyHearing(ctx, pet, packs)
-    private val phone = PhoneHearing(ctx, pet)
+class OrbHearing(ctx: Context, private val pet: Pet, private val packs: SpeechPacks,
+    private val language: () -> Language = { Language.of(pet.language) }) : Hearing {
+    private val tiny = TinyHearing(ctx, pet, packs, language)
+    private val phone = PhoneHearing(ctx, pet, language)
     private var now: Hearing = phone
 
     override fun listen(to: Voice.Ears) {
-        val pack = SpeechPack.of(pet.language)
+        val pack = language().pack
         if (pet.tinyEars) packs.want(pack)
         val next = if (pet.tinyEars && packs.ready(pack)) tiny else phone
         if (next !== now) { now.deafen(); now = next }

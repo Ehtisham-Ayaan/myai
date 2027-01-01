@@ -10,10 +10,12 @@
 - Text messages: `SmsPage.kt` the screen, `SmsWords.kt` spots "text Ali tomorrow at 9 saying hi" in the chat and fills in the screen (nothing is sent until the person taps the button),
   `ScheduledSms.kt` sends, schedules and records results with exact alarms, `ScheduledSmsService.kt` keeps waiting texts alive, `ScheduledSmsLocationService.kt` and `PlaceFinder.kt` look up
   the approximate place when a text is due.
-- Typing in other apps: `OrbKeyboard.kt` is a keyboard whose main key is the orb. It types what the person says, shows the words while they are said, skips password boxes and never presses Send.
-  The person turns it on under Settings, Orb voice keyboard. Don't use an accessibility service for this: Google Play Protect blocks installing a downloaded app that has one,
+- Typing in other apps: a whole keyboard, so nobody has to switch. `OrbKeyboard.kt` is the service, `KeyboardView.kt` draws the keys, emoji and listening orb, `Keys.kt` has the letters of each language,
+  `Language.kt` the languages TinyASR can hear, and `LanguagesPage.kt` is where the person picks them. It listens only after a tap on the orb, and never in password boxes. It keeps nothing of what is typed.
+  Spelling suggestions come from the phone's spell checker. Languages whose letters `Keys.kt` doesn't have keep English letters and can only be spoken. `assets/keyboard/emoji.txt` lists the emoji by group, from unicode-emoji-json 0.8.0 (MIT).
+  The person turns it on under Settings, Orb keyboard. Don't use an accessibility service for this: Google Play Protect blocks installing a downloaded app that has one,
   and does the same for reading texts, receiving texts and reading notifications ([Google's list](https://developers.google.com/android/play-protect/warning-dev-guidance)).
-- Speech to text runs on the phone with [TinyASR](https://github.com/dkaraush/tinyasr) by Telegram (Apache 2.0). `SpeechPacks.kt` downloads a pack for the chosen language (English 33 MB, Urdu and Hindi 32 MB),
+- Speech to text runs on the phone with [TinyASR](https://github.com/dkaraush/tinyasr) by Telegram (Apache 2.0). `SpeechPacks.kt` downloads a pack for each chosen language (30 to 40 MB, and some languages share one),
   `TinyAsr.kt` and `native/tinyasr.cpp` run the engine, and `TinyHearing.kt` records, raises quiet voices and decides when a turn is over. `OrbHearing` picks TinyASR or the phone's own recognition,
   for the main screen and for typing in other apps. `native/tinyasr/build.sh` rebuilds the libraries from a fixed commit (needs Rust). Change that commit and the pack revision in `SpeechPacks.kt` only together.
   Silero VAD (MIT) finds the voice in the sound. Both licenses ship in `assets/licenses`.

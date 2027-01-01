@@ -42,6 +42,14 @@ class Pet(private val p: SharedPreferences) {
         operator fun setValue(o: Any?, k: kotlin.reflect.KProperty<*>, v: String) = p.edit().putString(key, v.trim()).apply()
     }
 
+    /** The languages on the Orb keyboard, in the order the globe key goes through them. */
+    var keyboardLanguages: List<Language>
+        get() = p.getString("keyboardLanguages", null)?.split(',')?.mapNotNull(Language::find)?.ifEmpty { null } ?: listOf(Language.of("en-US"), Language.of(language)).distinct()
+        set(v) = p.edit().putString("keyboardLanguages", v.joinToString(",") { it.tag }).apply()
+    var keyboardLanguage: Language
+        get() = keyboardLanguages.let { all -> p.getString("keyboardLanguage", null)?.let(Language::find)?.takeIf { it in all } ?: all.first() }
+        set(v) = p.edit().putString("keyboardLanguage", v.tag).apply()
+
     companion object {
         private const val OLD_NATURE = "a tiny ancient spirit creature who lives inside a glowing magic orb. Playful, " +
             "loyal, a bit cheeky, curious about the human world, greedy for stardust, and deeply fond of your human."
