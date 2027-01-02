@@ -56,7 +56,7 @@ class KeyboardTest {
         board.prepare(f, Language.of(tag), languages, R.drawable.ic_enter to "New line", listen, plain); lay()
     }
     private fun lay() {
-        board.measure(View.MeasureSpec.makeMeasureSpec(1260, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        board.measure(View.MeasureSpec.makeMeasureSpec(1260, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2800, View.MeasureSpec.AT_MOST)) // Android offers a keyboard the whole screen
         board.layout(0, 0, board.measuredWidth, board.measuredHeight)
     }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -68,6 +68,10 @@ class KeyboardTest {
         repeat(8) { Thread.sleep(60); ShadowLooper.idleMainLooper() }; lay()
         val b = Bitmap.createBitmap(board.width, board.height, Bitmap.Config.ARGB_8888); board.draw(Canvas(b))
         File(to, "kb-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun isOnlyAsTallAsItsKeys() {
+        for (f in Face.entries) { open(f); assertTrue("$f ${board.height}", board.height in 600..1100) }
     }
 
     @Test fun typesInOrderEvenWhenKeysOverlap() {

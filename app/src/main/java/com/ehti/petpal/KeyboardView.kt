@@ -94,6 +94,12 @@ internal class KeyboardView(ctx: Context, private val to: Typing) : FrameLayout(
         }
     }
 
+    /** As tall as the keys. The layer for pop-ups would otherwise take the whole screen that Android offers. */
+    override fun onMeasure(w: Int, h: Int) {
+        holder.measure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        super.onMeasure(w, MeasureSpec.makeMeasureSpec(holder.measuredHeight, MeasureSpec.EXACTLY))
+    }
+
     /** Sets the keyboard up for a text box. [plain] is for passwords: no suggestions, no pop-ups with letters. */
     fun prepare(face: Face, language: Language, languages: List<Language>, action: Pair<Int, String>, mayListen: Boolean, plain: Boolean) {
         this.language = language; this.languages = languages; many = languages.size > 1; this.action = action; this.mayListen = mayListen; this.plain = plain
