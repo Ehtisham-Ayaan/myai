@@ -22,7 +22,7 @@ interface Hearing {
 }
 
 /** Uses the phone's own speech recognition. */
-class PhoneHearing(private val ctx: Context, private val pet: Pet) : Hearing {
+class PhoneHearing(private val ctx: Context, private val pet: Pet, private val language: () -> Language = { Language.of(pet.language) }) : Hearing {
     private val main = Handler(Looper.getMainLooper())
     private var wrapUp: (() -> Unit)? = null
     private var ears: SpeechRecognizer? = null
@@ -92,7 +92,7 @@ class PhoneHearing(private val ctx: Context, private val pet: Pet) : Hearing {
         })
         ears!!.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, pet.language)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language().tag)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L))
     }
